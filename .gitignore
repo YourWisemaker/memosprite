@@ -1,0 +1,18 @@
+node_modules/
+dist/
+*.log
+
+# Local memory stores
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.json.tmp
+.memosprite/
+
+# Env
+.env
+.env.local
+
+# OS
+.DS_Store
