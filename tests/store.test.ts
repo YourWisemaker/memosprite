@@ -1,3 +1,6 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryStore } from "../src/store.js";
 
@@ -269,6 +272,63 @@ describe("MemoryStore — extended features", () => {
     expect(s.total).toBe(2);
     expect(s.byType.episodic).toBe(1);
     expect(s.byAgent).toEqual({ x: 1, y: 1 });
+  });
+
+  it("persists memories to disk and reloads them", () => {
+    const dir = mkdtempSync(join(tmpdir(), "memosprite-"));
+    const dbPath = join(dir, "nested", "memories.json");
+    try {
+      const a = new MemoryStore(dbPath);
+      const m = a.remember({ content: "durable", agent: "claude", tags: ["x"] });
+      a.close();
+
+      expect(existsSync(dbPath)).toBe(true);
+      const reopened = new MemoryStore(dbPath);
+      expect(reopened.count()).toBe(1);
+      expect(reopened.recallLast("claude")?.id).toBe(m.id);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("writes a .gitignore into a directory it creates, ignoring everything", () => {
+    const base = mkdtempSync(join(tmpdir(), "memosprite-"));
+    const dir = join(base, ".memosprite");
+    try {
+      new MemoryStore(join(dir, "memories.json"));
+      const ignorePath = join(dir, ".gitignore");
+      expect(existsSync(ignorePath)).toBe(true);
+      expect(readFileSync(ignorePath, "utf8")).toContain("*");
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("does not drop a .gitignore into a pre-existing directory", () => {
+    const dir = mkdtempSync(join(tmpdir(), "memosprite-"));
+    try {
+      new MemoryStore(join(dir, "memories.json"));
+      // The directory already existed (mkdtemp created it), so we must not
+      // impose ignore rules on it — it could be a host repo root.
+      expect(existsSync(join(dir, ".gitignore"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("never overwrites an existing .gitignore", () => {
+    const base = mkdtempSync(join(tmpdir(), "memosprite-"));
+    const dir = join(base, ".memosprite");
+    try {
+      // Pre-create the dir with a custom .gitignore, then point the store at it.
+      const a = new MemoryStore(join(dir, "memories.json"));
+      a.close();
+      writeFileSync(join(dir, ".gitignore"), "custom\n", "utf8");
+      new MemoryStore(join(dir, "memories.json"));
+      expect(readFileSync(join(dir, ".gitignore"), "utf8")).toBe("custom\n");
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 
   it("exports and imports with merge/append/replace strategies", () => {
