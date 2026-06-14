@@ -125,6 +125,10 @@ Setting `MEMOSPRITE_SCOPE=workspace` keeps memory in `./.memosprite/memories.jso
 so each project has its own store (handy for project-specific context). Omit it
 to use the shared, cross-project store at `~/.memosprite/memories.json`.
 
+When MemoSprite creates its store directory it drops a `.gitignore` (ignoring the
+whole directory) so a workspace-scoped memory file is never accidentally committed
+to the host project's repo. Existing directories are left untouched.
+
 ### A good system-prompt habit
 
 Add something like this to your agent's instructions so it uses the memory:

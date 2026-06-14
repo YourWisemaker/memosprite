@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { redactSecrets } from "./redact.js";
 import type {
   Briefing,
@@ -79,8 +79,31 @@ export class MemoryStore {
     this.path = dbPath;
     this.persistent = dbPath !== ":memory:";
     if (this.persistent) {
-      mkdirSync(dirname(dbPath), { recursive: true });
+      const dir = dirname(dbPath);
+      // Whether we are about to create the directory ourselves. We only drop a
+      // .gitignore into directories we own — never into a pre-existing one
+      // (which could be a host project's repo root), to avoid hijacking it.
+      const dirIsOurs = !existsSync(dir);
+      mkdirSync(dir, { recursive: true });
+      if (dirIsOurs) this.ensureGitignore(dir);
       this.load();
+    }
+  }
+
+  /**
+   * Drop a `.gitignore` into the store directory so the memory file is never
+   * accidentally committed when MemoSprite runs inside a host project's repo
+   * (e.g. workspace scope writes ./.memosprite/memories.json). The pattern
+   * ignores the whole directory, including the .gitignore itself; we never
+   * overwrite an existing file.
+   */
+  private ensureGitignore(dir: string): void {
+    const ignorePath = join(dir, ".gitignore");
+    if (existsSync(ignorePath)) return;
+    try {
+      writeFileSync(ignorePath, "# Created by MemoSprite — local memory, do not commit.\n*\n", "utf8");
+    } catch {
+      // Best-effort: a missing .gitignore must never break persistence.
     }
   }
 
